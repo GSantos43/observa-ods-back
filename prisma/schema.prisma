@@ -1,0 +1,218 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GoalStatus {
+  ALERT
+  ATTENTION
+  MONITORING
+  INTEGRATED
+}
+
+enum Priority {
+  HIGH
+  MEDIUM
+  CONTINUOUS
+}
+
+enum EditorialStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Trend {
+  IMPROVING
+  ATTENTION
+  STABLE
+  PLANNED
+  WORSENING
+}
+
+enum Frequency {
+  MONTHLY
+  BIMONTHLY
+  QUARTERLY
+  FOUR_MONTHLY
+  SEMIANNUAL
+  ANNUAL
+  CONTINUOUS
+}
+
+enum Polarity {
+  HIGHER_IS_BETTER
+  LOWER_IS_BETTER
+  CONTEXTUAL
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(EDITOR)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Goal {
+  id                 Int         @id
+  title              String
+  description        String
+  localFocus         String      @map("local_focus")
+  icon               String
+  color              String
+  imagePath          String?     @map("image_path")
+  status             GoalStatus  @default(ATTENTION)
+  score              Decimal?    @db.Decimal(5, 2)
+  situation          String?
+  municipalObjective String?     @map("municipal_objective")
+  active             Boolean     @default(true)
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+  targets            Target[]
+  indicators         Indicator[]
+  actions            Action[]
+  scoreSnapshots     GoalScore[]
+
+  @@map("goals")
+}
+
+model Department {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  acronym     String?     @unique
+  description String?
+  email       String?
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  targets     Target[]
+  indicators  Indicator[]
+  actions     Action[]
+
+  @@map("departments")
+}
+
+model Target {
+  id           String      @id @default(cuid())
+  code         String      @unique
+  title        String
+  description  String
+  deadline     String
+  priority     Priority
+  goalId       Int         @map("goal_id")
+  departmentId String?     @map("department_id")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  goal         Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  indicators   Indicator[]
+
+  @@index([goalId])
+  @@map("targets")
+}
+
+model DataSource {
+  id             String          @id @default(cuid())
+  name           String          @unique
+  description    String?
+  url            String?
+  frequency      Frequency
+  technicalOwner String?         @map("technical_owner")
+  publicReusable Boolean         @default(true) @map("public_reusable")
+  status         EditorialStatus @default(PUBLISHED)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  observations   Observation[]
+
+  @@map("data_sources")
+}
+
+model Indicator {
+  id           String          @id @default(cuid())
+  name         String
+  description  String
+  unit         String
+  frequency    Frequency
+  polarity     Polarity
+  status       EditorialStatus @default(DRAFT)
+  goalId       Int             @map("goal_id")
+  targetId     String?         @map("target_id")
+  departmentId String?         @map("department_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  goal         Goal            @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  target       Target?         @relation(fields: [targetId], references: [id], onDelete: SetNull)
+  department   Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  observations Observation[]
+
+  @@unique([goalId, name])
+  @@index([goalId])
+  @@map("indicators")
+}
+
+model Observation {
+  id           String          @id @default(cuid())
+  period       String
+  value        Decimal         @db.Decimal(18, 4)
+  displayValue String?         @map("display_value")
+  territory    String          @default("Vitória da Conquista")
+  note         String?
+  trend        Trend           @default(STABLE)
+  status       EditorialStatus @default(DRAFT)
+  indicatorId  String          @map("indicator_id")
+  sourceId     String          @map("source_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  indicator    Indicator       @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  source       DataSource      @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([indicatorId, sourceId, period, territory])
+  @@index([period])
+  @@map("observations")
+}
+
+model Action {
+  id           String          @id @default(cuid())
+  name         String
+  description  String
+  weight       Int
+  status       EditorialStatus @default(DRAFT)
+  goalId       Int             @map("goal_id")
+  departmentId String          @map("department_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  goal         Goal            @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  department   Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([goalId])
+  @@map("actions")
+}
+
+model GoalScore {
+  id         String   @id @default(cuid())
+  score      Decimal  @db.Decimal(5, 2)
+  period     String
+  source     String
+  capturedAt DateTime @default(now()) @map("captured_at")
+  goalId     Int      @map("goal_id")
+  goal       Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, period, source])
+  @@map("goal_scores")
+}

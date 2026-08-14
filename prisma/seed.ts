@@ -36,20 +36,65 @@ async function main() {
     const status = score < 50 ? GoalStatus.ALERT : score < 60 ? GoalStatus.ATTENTION : id === 18 ? GoalStatus.INTEGRATED : GoalStatus.MONITORING;
     await prisma.goal.upsert({ where: { id }, update: { title,description,localFocus,icon,color,score,status }, create: { id,title,description,localFocus,icon,color,score,status,imagePath:`/assets/${id}.${id === 18 ? 'png' : 'jpg'}`,situation:`A leitura municipal deste ODS concentra-se em ${localFocus.toLowerCase()}`,municipalObjective:localFocus } });
   }
-  const departmentNames = ['Secretaria Municipal de Desenvolvimento Social','Secretaria Municipal de Educação','Secretaria Municipal de Saúde','Secretaria Municipal de Meio Ambiente','Secretaria Municipal de Infraestrutura Urbana','Secretaria Municipal de Administração','Secretaria Municipal de Transparência'];
+  const departmentNames = [
+    'Secretaria Municipal de Desenvolvimento Social',
+    'Secretaria Municipal de Educação',
+    'Secretaria Municipal de Saúde',
+    'Secretaria Municipal de Meio Ambiente',
+    'Secretaria Municipal de Infraestrutura Urbana',
+    'Secretaria Municipal de Administração',
+    'Secretaria Municipal de Transparência',
+    'Secretaria Municipal de Desenvolvimento Rural',
+    'Secretaria Municipal de Desenvolvimento Econômico',
+    'Secretaria Municipal de Mobilidade Urbana',
+    'Secretaria Municipal de Políticas para Mulheres',
+    'Coordenação Municipal de Igualdade Racial',
+  ];
   const departments = new Map<string,string>();
   for (const name of departmentNames) { const department = await prisma.department.upsert({ where:{name},update:{active:true},create:{name} }); departments.set(name, department.id); }
   const sourceInputs = [
-    ['Cadastro Único municipal','Base de referência para vulnerabilidade social e famílias acompanhadas.',Frequency.MONTHLY],
-    ['Sistema municipal de educação','Matrícula, frequência, permanência e indicadores da rede de ensino.',Frequency.BIMONTHLY],
-    ['Portal da Transparência','Receitas, despesas, contratos, convênios e documentos administrativos.',Frequency.CONTINUOUS],
+    ['Cadastro Único municipal','Base de referência para vulnerabilidade social e famílias acompanhadas.',Frequency.MONTHLY,'Secretaria Municipal de Desenvolvimento Social'],
+    ['Sistema municipal de educação','Matrícula, frequência, permanência e indicadores da rede de ensino.',Frequency.BIMONTHLY,'Secretaria Municipal de Educação'],
+    ['Portal da Transparência','Receitas, despesas, contratos, convênios e documentos administrativos.',Frequency.CONTINUOUS,'Secretaria Municipal de Transparência'],
+    ['DataSUS','Indicadores públicos de saúde, atenção básica, nascimentos e mortalidade.',Frequency.MONTHLY,'Ministério da Saúde'],
+    ['INEP — Censo Escolar e IDEB','Matrículas, infraestrutura escolar, rendimento e aprendizagem.',Frequency.ANNUAL,'Instituto Nacional de Estudos e Pesquisas Educacionais'],
+    ['SNIS — Saneamento','Abastecimento de água, esgotamento sanitário e manejo de resíduos.',Frequency.ANNUAL,'Sistema Nacional de Informações sobre Saneamento'],
+    ['Novo CAGED','Movimentação do emprego formal e estoque de vínculos trabalhistas.',Frequency.MONTHLY,'Ministério do Trabalho e Emprego'],
+    ['Anatel — Conectividade','Acessos de banda larga e infraestrutura de telecomunicações.',Frequency.MONTHLY,'Agência Nacional de Telecomunicações'],
+    ['MapBiomas','Cobertura e uso da terra, vegetação e transformações territoriais.',Frequency.ANNUAL,'Rede MapBiomas'],
+    ['Sistema municipal de mobilidade','Oferta, demanda e desempenho do transporte e do trânsito municipal.',Frequency.MONTHLY,'Secretaria Municipal de Mobilidade Urbana'],
+    ['Sistema municipal de meio ambiente','Arborização, licenciamento, áreas verdes e educação ambiental.',Frequency.QUARTERLY,'Secretaria Municipal de Meio Ambiente'],
+    ['Painel de políticas para mulheres','Atendimentos, encaminhamentos e ações de promoção da autonomia.',Frequency.MONTHLY,'Secretaria Municipal de Políticas para Mulheres'],
+    ['ObservaODS — consolidação demonstrativa','Conjunto de dados fictícios usado exclusivamente para demonstração e homologação da plataforma.',Frequency.ANNUAL,'Comitê ObservaODS'],
   ] as const;
   const sources = new Map<string,string>();
-  for (const [name,description,frequency] of sourceInputs) { const source = await prisma.dataSource.upsert({where:{name},update:{description,frequency},create:{name,description,frequency,status:EditorialStatus.PUBLISHED}}); sources.set(name,source.id); }
+  for (const [name,description,frequency,technicalOwner] of sourceInputs) {
+    const source = await prisma.dataSource.upsert({
+      where:{name},
+      update:{description,frequency,technicalOwner,publicReusable:true,status:EditorialStatus.PUBLISHED},
+      create:{name,description,frequency,technicalOwner,publicReusable:true,status:EditorialStatus.PUBLISHED},
+    });
+    sources.set(name,source.id);
+  }
   const targetInputs = [
     ['1.2 VC','Reduzir vulnerabilidades sociais prioritárias','Monitorar renda, moradia, segurança alimentar e acesso a serviços essenciais por território.','2030',Priority.HIGH,1,departmentNames[0]],
     ['4.1 VC','Ampliar permanência e aprendizagem','Acompanhar fluxo escolar, frequência, alfabetização e qualidade da educação.','2028',Priority.HIGH,4,departmentNames[1]],
     ['11.3 VC','Qualificar planejamento urbano','Integrar habitação, mobilidade, infraestrutura e participação social.','2030',Priority.MEDIUM,11,departmentNames[4]],
+    ['2.1 VC','Fortalecer a segurança alimentar','Ampliar o acesso regular a alimentos adequados e apoiar a agricultura familiar.','2030',Priority.HIGH,2,departmentNames[7]],
+    ['3.8 VC','Ampliar a cobertura da atenção básica','Garantir acesso territorializado e contínuo aos serviços essenciais de saúde.','2030',Priority.HIGH,3,departmentNames[2]],
+    ['5.2 VC','Fortalecer a proteção às mulheres','Ampliar prevenção, acolhimento e encaminhamento de mulheres em situação de violência.','2030',Priority.HIGH,5,departmentNames[10]],
+    ['6.2 VC','Universalizar o saneamento','Expandir água, esgotamento sanitário e manejo adequado de resíduos.','2033',Priority.HIGH,6,departmentNames[4]],
+    ['7.3 VC','Elevar a eficiência energética','Modernizar a iluminação pública e estimular soluções energéticas eficientes.','2030',Priority.MEDIUM,7,departmentNames[4]],
+    ['8.5 VC','Promover trabalho decente','Ampliar emprego formal, qualificação e inclusão produtiva.','2030',Priority.HIGH,8,departmentNames[8]],
+    ['9.c VC','Ampliar conectividade e inovação','Expandir infraestrutura digital e acesso à conectividade de qualidade.','2030',Priority.MEDIUM,9,departmentNames[8]],
+    ['10.2 VC','Reduzir desigualdades territoriais','Acompanhar diferenças de acesso a renda e serviços entre grupos e territórios.','2030',Priority.CONTINUOUS,10,departmentNames[0]],
+    ['12.5 VC','Ampliar recuperação de resíduos','Reduzir descarte e elevar reciclagem, reutilização e coleta seletiva.','2030',Priority.MEDIUM,12,departmentNames[3]],
+    ['13.1 VC','Fortalecer resiliência climática','Ampliar prevenção, arborização e resposta municipal a eventos extremos.','2030',Priority.HIGH,13,departmentNames[3]],
+    ['14.1 VC','Proteger recursos hídricos','Reduzir impactos sobre rios, lagoas e bacias que integram o território municipal.','2030',Priority.CONTINUOUS,14,departmentNames[3]],
+    ['15.1 VC','Proteger cobertura vegetal','Conservar remanescentes, recuperar áreas degradadas e ampliar áreas verdes.','2030',Priority.HIGH,15,departmentNames[3]],
+    ['16.6 VC','Fortalecer instituições transparentes','Ampliar transparência ativa, participação e capacidade de resposta institucional.','2030',Priority.CONTINUOUS,16,departmentNames[6]],
+    ['17.17 VC','Ampliar parcerias institucionais','Mobilizar universidades, organizações e empresas em iniciativas sustentáveis.','2030',Priority.CONTINUOUS,17,departmentNames[5]],
+    ['18.1 VC','Promover igualdade étnico-racial','Integrar indicadores e políticas de enfrentamento ao racismo e promoção da equidade.','2030',Priority.HIGH,18,departmentNames[11]],
   ] as const;
   const targets = new Map<string,string>();
   for (const [code,title,description,deadline,priority,goalId,owner] of targetInputs) { const target=await prisma.target.upsert({where:{code},update:{title,description,deadline,priority},create:{code,title,description,deadline,priority,goalId,departmentId:departments.get(owner)}});targets.set(code,target.id); }
@@ -57,19 +102,92 @@ async function main() {
     ['Famílias em situação de vulnerabilidade acompanhadas','Percentual de famílias cadastradas e acompanhadas pela rede socioassistencial.','%',Frequency.MONTHLY,Polarity.HIGHER_IS_BETTER,1,'1.2 VC',departmentNames[0]],
     ['Cobertura da atenção básica','Cobertura estimada das equipes de saúde da família por território.','%',Frequency.FOUR_MONTHLY,Polarity.HIGHER_IS_BETTER,3,undefined,departmentNames[2]],
     ['Taxa de permanência escolar','Permanência de estudantes na rede municipal ao longo do ano letivo.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,4,'4.1 VC',departmentNames[1]],
+    ['Famílias em insegurança alimentar grave','Famílias acompanhadas com registro de privação alimentar grave.','famílias',Frequency.ANNUAL,Polarity.LOWER_IS_BETTER,2,'2.1 VC',departmentNames[0]],
+    ['Taxa de mortalidade infantil','Óbitos de menores de um ano por mil nascidos vivos.','por mil nascidos vivos',Frequency.ANNUAL,Polarity.LOWER_IS_BETTER,3,'3.8 VC',departmentNames[2]],
+    ['IDEB dos anos iniciais','Índice de Desenvolvimento da Educação Básica nos anos iniciais da rede pública.','índice',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,4,'4.1 VC',departmentNames[1]],
+    ['Mulheres atendidas pela rede de proteção','Quantidade de mulheres acolhidas e encaminhadas pela rede municipal.','atendimentos',Frequency.ANNUAL,Polarity.CONTEXTUAL,5,'5.2 VC',departmentNames[10]],
+    ['Cobertura de abastecimento de água','População atendida por rede de abastecimento de água.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,6,'6.2 VC',departmentNames[4]],
+    ['Cobertura de esgotamento sanitário','População atendida por rede ou solução adequada de esgotamento sanitário.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,6,'6.2 VC',departmentNames[4]],
+    ['Iluminação pública com tecnologia LED','Proporção dos pontos de iluminação pública modernizados com tecnologia LED.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,7,'7.3 VC',departmentNames[4]],
+    ['Estoque de empregos formais','Total de vínculos formais ativos no município ao fim do período.','vínculos',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,8,'8.5 VC',departmentNames[8]],
+    ['Domicílios com acesso à banda larga','Estimativa de domicílios com acesso fixo à internet em banda larga.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,9,'9.c VC',departmentNames[8]],
+    ['Diferença de cobertura socioassistencial entre territórios','Distância entre a maior e a menor cobertura territorial dos serviços acompanhados.','pontos percentuais',Frequency.ANNUAL,Polarity.LOWER_IS_BETTER,10,'10.2 VC',departmentNames[0]],
+    ['Passageiros transportados no sistema coletivo','Total anual de embarques registrados no transporte público municipal.','milhões de passageiros',Frequency.ANNUAL,Polarity.CONTEXTUAL,11,'11.3 VC',departmentNames[9]],
+    ['Taxa de recuperação de resíduos recicláveis','Parcela estimada dos resíduos recicláveis recuperada por coleta seletiva e triagem.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,12,'12.5 VC',departmentNames[3]],
+    ['Árvores plantadas em áreas urbanas','Mudas arbóreas implantadas em vias, praças e áreas públicas urbanas.','árvores',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,13,'13.1 VC',departmentNames[3]],
+    ['Ações de proteção de recursos hídricos','Iniciativas municipais de proteção, recuperação ou educação relacionadas a bacias e corpos d’água.','ações',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,14,'14.1 VC',departmentNames[3]],
+    ['Cobertura vegetal nativa preservada','Parcela do território monitorado com cobertura vegetal nativa preservada.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,15,'15.1 VC',departmentNames[3]],
+    ['Índice de transparência ativa','Percentual de requisitos de transparência ativa atendidos pelo município.','%',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,16,'16.6 VC',departmentNames[6]],
+    ['Parcerias ativas para desenvolvimento sustentável','Acordos e projetos cooperativos ativos com instituições externas.','parcerias',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,17,'17.17 VC',departmentNames[5]],
+    ['Ações municipais de promoção da igualdade racial','Políticas, campanhas e iniciativas municipais ativas de promoção da igualdade étnico-racial.','ações',Frequency.ANNUAL,Polarity.HIGHER_IS_BETTER,18,'18.1 VC',departmentNames[11]],
   ] as const;
   const indicators = new Map<string,string>();
   for (const [name,description,unit,frequency,polarity,goalId,targetCode,owner] of indicatorInputs) { const indicator=await prisma.indicator.upsert({where:{goalId_name:{goalId,name}},update:{description,unit,frequency,polarity},create:{name,description,unit,frequency,polarity,goalId,targetId:targetCode?targets.get(targetCode):undefined,departmentId:departments.get(owner),status:EditorialStatus.PUBLISHED}}); indicators.set(name,indicator.id); }
-  const observations = [
-    ['Cobertura da atenção básica','Portal da Transparência','2026.1',78.4,'78,4%',Trend.IMPROVING],
-    ['Taxa de permanência escolar','Sistema municipal de educação','2025',91.2,'91,2%',Trend.STABLE],
-    ['Famílias em situação de vulnerabilidade acompanhadas','Cadastro Único municipal','Jul/2026',12480,'12.480',Trend.ATTENTION],
+  const series = [
+    ['Famílias em situação de vulnerabilidade acompanhadas','Cadastro Único municipal',[58.2,61.5,65.8,69.4,72.1,76.3]],
+    ['Famílias em insegurança alimentar grave','Cadastro Único municipal',[6420,6180,5900,5520,5190,4810]],
+    ['Cobertura da atenção básica','DataSUS',[69.8,72.1,74.6,76.9,78.4,81.2]],
+    ['Taxa de mortalidade infantil','DataSUS',[15.2,14.8,14.1,13.7,13.1,12.6]],
+    ['Taxa de permanência escolar','Sistema municipal de educação',[87.4,88.6,89.8,90.5,91.2,92.1]],
+    ['IDEB dos anos iniciais','INEP — Censo Escolar e IDEB',[5.1,5.2,5.3,5.5,5.6,5.8]],
+    ['Mulheres atendidas pela rede de proteção','Painel de políticas para mulheres',[820,910,1040,1175,1290,1410]],
+    ['Cobertura de abastecimento de água','SNIS — Saneamento',[91.4,92.0,92.8,93.5,94.1,94.8]],
+    ['Cobertura de esgotamento sanitário','SNIS — Saneamento',[72.3,73.8,75.1,76.9,78.6,80.2]],
+    ['Iluminação pública com tecnologia LED','ObservaODS — consolidação demonstrativa',[18,29,43,58,72,86]],
+    ['Estoque de empregos formais','Novo CAGED',[78200,80150,82900,85400,88100,91250]],
+    ['Domicílios com acesso à banda larga','Anatel — Conectividade',[62.4,66.8,71.5,76.2,80.7,84.9]],
+    ['Diferença de cobertura socioassistencial entre territórios','Cadastro Único municipal',[27.5,25.9,23.4,21.2,19.8,17.6]],
+    ['Passageiros transportados no sistema coletivo','Sistema municipal de mobilidade',[11.8,13.2,14.6,15.4,16.1,16.8]],
+    ['Taxa de recuperação de resíduos recicláveis','SNIS — Saneamento',[2.8,3.4,4.1,5.0,6.2,7.5]],
+    ['Árvores plantadas em áreas urbanas','Sistema municipal de meio ambiente',[850,1120,1480,1760,2140,2630]],
+    ['Ações de proteção de recursos hídricos','Sistema municipal de meio ambiente',[4,6,7,9,12,15]],
+    ['Cobertura vegetal nativa preservada','MapBiomas',[31.2,31.0,30.9,31.1,31.4,31.8]],
+    ['Índice de transparência ativa','Portal da Transparência',[68,72,77,82,87,92]],
+    ['Parcerias ativas para desenvolvimento sustentável','Portal da Transparência',[9,12,16,21,27,34]],
+    ['Ações municipais de promoção da igualdade racial','ObservaODS — consolidação demonstrativa',[3,5,7,10,14,19]],
   ] as const;
-  for (const [indicator,source,period,value,displayValue,trend] of observations) await prisma.observation.upsert({where:{indicatorId_sourceId_period_territory:{indicatorId:indicators.get(indicator)!,sourceId:sources.get(source)!,period,territory:'Vitória da Conquista'}},update:{value,displayValue,trend},create:{indicatorId:indicators.get(indicator)!,sourceId:sources.get(source)!,period,value,displayValue,trend,status:EditorialStatus.PUBLISHED}});
+  const periods = ['2021','2022','2023','2024','2025','2026'] as const;
+  for (const [indicatorName,sourceName,values] of series) {
+    const indicatorId = indicators.get(indicatorName)!;
+    const sourceId = sources.get(sourceName)!;
+    const indicator = indicatorInputs.find(([name]) => name === indicatorName)!;
+    const polarity = indicator[4];
+    for (const [index, value] of values.entries()) {
+      const previous = index > 0 ? values[index - 1] : value;
+      const improved = polarity === Polarity.LOWER_IS_BETTER ? value < previous : value > previous;
+      const worsened = polarity === Polarity.LOWER_IS_BETTER ? value > previous : value < previous;
+      const trend = index === 0 || polarity === Polarity.CONTEXTUAL
+        ? Trend.STABLE
+        : improved ? Trend.IMPROVING : worsened ? Trend.WORSENING : Trend.STABLE;
+      const unit = indicator[2];
+      const displayValue = unit === '%' ? `${String(value).replace('.', ',')}%` : new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(value);
+      const period = periods[index]!;
+      await prisma.observation.upsert({
+        where:{indicatorId_sourceId_period_territory:{indicatorId,sourceId,period,territory:'Vitória da Conquista'}},
+        update:{value,displayValue,trend,note:'Série demonstrativa para homologação da plataforma; substituir por dado oficial validado.'},
+        create:{indicatorId,sourceId,period,value,displayValue,trend,status:EditorialStatus.PUBLISHED,note:'Série demonstrativa para homologação da plataforma; substituir por dado oficial validado.'},
+      });
+    }
+  }
   const actions = [
     ['Busca ativa de famílias vulneráveis','Mapeia famílias para priorizar benefícios, serviços e acompanhamento territorial.',5,1,departmentNames[0]],
     ['Plano de permanência escolar','Acompanha frequência e fluxo escolar para reduzir abandono.',4,4,departmentNames[1]],
     ['Monitoramento de saneamento por território','Organiza demandas sobre abastecimento, drenagem e esgotamento.',4,6,departmentNames[4]],
+    ['Programa municipal de aquisição de alimentos','Fortalece a agricultura familiar e amplia o acesso de famílias vulneráveis a alimentos adequados.',5,2,departmentNames[7]],
+    ['Ampliação das equipes de saúde da família','Expande a cobertura territorial da atenção básica e o acompanhamento preventivo.',5,3,departmentNames[2]],
+    ['Rede integrada de proteção às mulheres','Articula acolhimento, assistência, saúde e encaminhamento de mulheres em situação de violência.',5,5,departmentNames[10]],
+    ['Modernização da iluminação pública','Substitui pontos convencionais por luminárias LED mais eficientes.',4,7,departmentNames[4]],
+    ['Qualificação para o mercado de trabalho','Oferece formação profissional alinhada às oportunidades econômicas locais.',4,8,departmentNames[8]],
+    ['Conecta Conquista','Estimula conectividade em equipamentos públicos e territórios com menor cobertura digital.',4,9,departmentNames[8]],
+    ['Mapa municipal das desigualdades','Compara cobertura de serviços e vulnerabilidades entre territórios e grupos sociais.',5,10,departmentNames[0]],
+    ['Plano de mobilidade e transporte coletivo','Monitora demanda, cobertura e qualidade do sistema municipal de transporte.',4,11,departmentNames[9]],
+    ['Expansão da coleta seletiva','Amplia rotas, pontos de entrega e integração com organizações de catadores.',4,12,departmentNames[3]],
+    ['Programa de arborização urbana','Planeja plantio, manutenção e monitoramento de árvores em áreas urbanas.',4,13,departmentNames[3]],
+    ['Proteção de nascentes e recursos hídricos','Integra recuperação ambiental, fiscalização e educação para proteção das bacias locais.',4,14,departmentNames[3]],
+    ['Recuperação de áreas degradadas','Prioriza restauração e conservação de áreas com relevância ecológica.',5,15,departmentNames[3]],
+    ['Transparência ativa e linguagem cidadã','Amplia a publicação de dados e simplifica o acesso da população às informações públicas.',5,16,departmentNames[6]],
+    ['Rede de parcerias para a Agenda 2030','Articula governo, universidades, organizações sociais e setor produtivo em projetos conjuntos.',4,17,departmentNames[5]],
+    ['Plano municipal de promoção da igualdade racial','Integra iniciativas de enfrentamento ao racismo e valorização da diversidade étnico-racial.',5,18,departmentNames[11]],
   ] as const;
   for (const [name,description,weight,goalId,owner] of actions) {
     const existing=await prisma.action.findFirst({where:{name,goalId}});
@@ -91,13 +209,18 @@ async function main() {
     }
   }
 
-  await prisma.goalScore.deleteMany({ where: { source: 'VC Observa' } });
+  const scorePeriods = ['2022','2023','2024','2025','2026'] as const;
   for (const [goalId,,,,,,score] of goals) {
-    await prisma.goalScore.upsert({
-      where: { goalId_period_source: { goalId, period: '2026', source: goalId === 18 ? 'ObservaODS' : 'IDSC' } },
-      update: { score },
-      create: { goalId, period: '2026', source: goalId === 18 ? 'ObservaODS' : 'IDSC', score },
-    });
+    for (const [index, period] of scorePeriods.entries()) {
+      const offset = (scorePeriods.length - 1 - index) * (goalId % 4 === 0 ? 0.9 : goalId % 3 === 0 ? 1.4 : 1.1);
+      const periodScore = Math.max(0, Math.min(100, Number((score - offset).toFixed(2))));
+      const source = goalId === 18 ? 'ObservaODS' : 'IDSC';
+      await prisma.goalScore.upsert({
+        where: { goalId_period_source: { goalId, period, source } },
+        update: { score: periodScore },
+        create: { goalId, period, source, score: periodScore },
+      });
+    }
   }
 
   const counts = {
@@ -105,7 +228,9 @@ async function main() {
     targets: await prisma.target.count(), dataSources: await prisma.dataSource.count(), indicators: await prisma.indicator.count(),
     observations: await prisma.observation.count(), actions: await prisma.action.count(), goalScores: await prisma.goalScore.count(),
   };
-  if (Object.values(counts).some((count) => count < 1)) throw new Error(`Seed incompleto: ${JSON.stringify(counts)}`);
+  if (counts.goals < 18 || counts.indicators < 20 || counts.observations < 120 || counts.goalScores < 90) {
+    throw new Error(`Seed incompleto: ${JSON.stringify(counts)}`);
+  }
   console.info('Seed concluído:', counts);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());

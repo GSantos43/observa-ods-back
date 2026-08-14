@@ -7,10 +7,9 @@ const detailInclude = {
   targets: { include: { department: true }, orderBy: { code: 'asc' as const } },
   indicators: {
     where: { status: 'PUBLISHED' as const },
-    include: { observations: { where: { status: 'PUBLISHED' as const }, include: { source: true }, orderBy: { period: 'desc' as const }, take: 1 } },
+    include: { observations: { where: { status: 'PUBLISHED' as const }, include: { source: true }, orderBy: [{ period: 'asc' as const }, { createdAt: 'asc' as const }] } },
     orderBy: { name: 'asc' as const },
   },
-  actions: { where: { status: 'PUBLISHED' as const }, include: { department: true }, orderBy: { name: 'asc' as const } },
 } satisfies Prisma.GoalInclude;
 
 const statusLabels = { ALERT: 'Alerta', ATTENTION: 'Atenção', MONITORING: 'Em acompanhamento', INTEGRATED: 'Integrado' } as const;
@@ -26,6 +25,11 @@ export class GoalsService {
   async findOne(id: number) {
     const goal = await this.prisma.goal.findUnique({ where: { id }, include: detailInclude });
     if (!goal) throw new NotFoundException(`ODS ${id} não encontrado`);
+    const actions = await this.prisma.action.findMany({
+      where: { status: 'PUBLISHED', OR: [{ goalId: id }, { goalIds: { has: id } }] },
+      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+      include: { indicatorLinks: { include: { indicator: true } } },
+    });
     return {
       id: goal.id, title: goal.title, description: goal.description, localFocus: goal.localFocus,
       icon: goal.icon, color: goal.color, imagePath: goal.imagePath,
@@ -33,10 +37,41 @@ export class GoalsService {
       situation: goal.situation ?? '', municipalObjective: goal.municipalObjective ?? '',
       targets: goal.targets.map((target) => ({ code: target.code, title: target.title, description: target.description, owner: target.department?.name ?? 'ObservaODS', deadline: target.deadline, priority: priorityLabels[target.priority] })),
       indicators: goal.indicators.map((indicator) => {
-        const observation = indicator.observations[0];
-        return { id: indicator.id, name: indicator.name, value: observation?.displayValue ?? (observation ? String(observation.value) : 'Sem dado'), period: observation?.period ?? '—', source: observation?.source.name ?? 'A definir', trend: observation ? trendLabels[observation.trend] : 'Planejado' };
+        const observation = indicator.observations.at(-1);
+        return {
+          id: indicator.id,
+          name: indicator.name,
+          unit: indicator.unit,
+          polarity: indicator.polarity,
+          value: observation?.displayValue ?? (observation ? String(observation.value) : 'Sem dado'),
+          period: observation?.period ?? '—',
+          source: observation?.source.name ?? 'A definir',
+          trend: observation ? trendLabels[observation.trend] : 'Planejado',
+          observations: indicator.observations.map((item) => ({
+            id: item.id,
+            period: item.period,
+            value: Number(item.value),
+            displayValue: item.displayValue ?? String(item.value),
+            source: item.source.name,
+            recordedAt: item.createdAt,
+          })),
+        };
       }),
-      actions: goal.actions.map((action) => action.name),
+      actions: actions.map((action) => ({
+        id: action.id,
+        name: action.name,
+        description: action.description,
+        weight: action.weight,
+        createdAt: action.createdAt,
+        indicatorLinks: action.indicatorLinks.map((link) => ({
+          indicatorId: link.indicatorId,
+          name: link.indicator.name,
+          unit: link.indicator.unit,
+          polarity: link.indicator.polarity,
+          expectedEffect: link.expectedEffect,
+          newValue: link.newValue === null ? null : Number(link.newValue),
+        })),
+      })),
     };
   }
   create(dto: CreateGoalDto) { return this.prisma.goal.create({ data: dto }); }

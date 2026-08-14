@@ -51,9 +51,21 @@ enum Polarity {
   CONTEXTUAL
 }
 
+enum ExpectedEffect {
+  INCREASE
+  DECREASE
+  MAINTAIN
+}
+
 enum UserRole {
   ADMIN
   EDITOR
+}
+
+enum NewsTriageStatus {
+  PENDING
+  CONVERTED
+  DISMISSED
 }
 
 model User {
@@ -160,6 +172,7 @@ model Indicator {
   target       Target?         @relation(fields: [targetId], references: [id], onDelete: SetNull)
   department   Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   observations Observation[]
+  actionLinks  ActionIndicator[]
 
   @@unique([goalId, name])
   @@index([goalId])
@@ -194,14 +207,32 @@ model Action {
   weight       Int
   status       EditorialStatus @default(DRAFT)
   goalId       Int             @map("goal_id")
+  goalIds      Int[]           @default([]) @map("goal_ids")
   departmentId String          @map("department_id")
+  sourceNewsId String?         @unique @map("source_news_id")
   createdAt    DateTime        @default(now()) @map("created_at")
   updatedAt    DateTime        @updatedAt @map("updated_at")
   goal         Goal            @relation(fields: [goalId], references: [id], onDelete: Cascade)
   department   Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  sourceNews   News?           @relation(fields: [sourceNewsId], references: [id], onDelete: SetNull)
+  indicatorLinks ActionIndicator[]
 
   @@index([goalId])
   @@map("actions")
+}
+
+model ActionIndicator {
+  actionId       String         @map("action_id")
+  indicatorId    String         @map("indicator_id")
+  expectedEffect ExpectedEffect @map("expected_effect")
+  newValue       Decimal?       @map("new_value") @db.Decimal(18, 4)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  action         Action         @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  indicator      Indicator      @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+
+  @@id([actionId, indicatorId])
+  @@index([indicatorId])
+  @@map("action_indicators")
 }
 
 model GoalScore {
@@ -215,4 +246,31 @@ model GoalScore {
 
   @@unique([goalId, period, source])
   @@map("goal_scores")
+}
+
+model News {
+  id                   String           @id @default(cuid())
+  title                String
+  url                  String           @unique
+  imageUrl             String?          @map("image_url")
+  category             String           @default("Notícias")
+  excerpt              String?
+  publishedAt          DateTime?        @map("published_at")
+  publishedLabel       String?          @map("published_label")
+  source               String           @default("Prefeitura Municipal de Vitória da Conquista")
+  primaryGoalId        Int?             @map("primary_goal_id")
+  goalIds              Int[]            @default([]) @map("goal_ids")
+  classificationReason String?          @map("classification_reason")
+  triageStatus         NewsTriageStatus @default(PENDING) @map("triage_status")
+  reviewedAt           DateTime?        @map("reviewed_at")
+  action               Action?
+  active               Boolean          @default(true)
+  importedAt           DateTime         @default(now()) @map("imported_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  @@index([active, publishedAt])
+  @@index([primaryGoalId])
+  @@index([triageStatus, publishedAt])
+  @@map("news")
 }

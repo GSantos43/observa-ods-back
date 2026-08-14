@@ -1,4 +1,4 @@
-import { EditorialStatus, Frequency, GoalStatus, Polarity, PrismaClient, Priority, Trend } from '@prisma/client';
+import { EditorialStatus, ExpectedEffect, Frequency, GoalStatus, Polarity, PrismaClient, Priority, Trend } from '@prisma/client';
 import { hash } from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -71,7 +71,25 @@ async function main() {
     ['Plano de permanência escolar','Acompanha frequência e fluxo escolar para reduzir abandono.',4,4,departmentNames[1]],
     ['Monitoramento de saneamento por território','Organiza demandas sobre abastecimento, drenagem e esgotamento.',4,6,departmentNames[4]],
   ] as const;
-  for (const [name,description,weight,goalId,owner] of actions) { const existing=await prisma.action.findFirst({where:{name,goalId}}); if(existing) await prisma.action.update({where:{id:existing.id},data:{description,weight,status:EditorialStatus.PUBLISHED}}); else await prisma.action.create({data:{name,description,weight,goalId,departmentId:departments.get(owner)!,status:EditorialStatus.PUBLISHED}}); }
+  for (const [name,description,weight,goalId,owner] of actions) {
+    const existing=await prisma.action.findFirst({where:{name,goalId}});
+    const action = existing
+      ? await prisma.action.update({where:{id:existing.id},data:{description,weight,status:EditorialStatus.PUBLISHED}})
+      : await prisma.action.create({data:{name,description,weight,goalId,goalIds:[goalId],departmentId:departments.get(owner)!,status:EditorialStatus.PUBLISHED}});
+    const indicator = await prisma.indicator.findFirst({ where: { goalId }, orderBy: { name: 'asc' } });
+    if (indicator) {
+      const expectedEffect = indicator.polarity === Polarity.HIGHER_IS_BETTER
+        ? ExpectedEffect.INCREASE
+        : indicator.polarity === Polarity.LOWER_IS_BETTER
+          ? ExpectedEffect.DECREASE
+          : ExpectedEffect.MAINTAIN;
+      await prisma.actionIndicator.upsert({
+        where: { actionId_indicatorId: { actionId: action.id, indicatorId: indicator.id } },
+        update: { expectedEffect },
+        create: { actionId: action.id, indicatorId: indicator.id, expectedEffect },
+      });
+    }
+  }
 
   await prisma.goalScore.deleteMany({ where: { source: 'VC Observa' } });
   for (const [goalId,,,,,,score] of goals) {

@@ -8,6 +8,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { IdscModule } from './idsc/idsc.module';
 import { AuthModule } from './auth/auth.module';
 import { validateEnvironment } from './config/env.validation';
+import { NewsModule } from './news/news.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { validateEnvironment } from './config/env.validation';
     DashboardModule,
     IdscModule,
     AuthModule,
+    NewsModule,
   ],
   controllers: [HealthController],
 })

@@ -20,7 +20,7 @@ async function bootstrap() {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('ObservaODS API')
     .setDescription('Indicadores, metas, ações e fontes do Observatório ODS de Vitória da Conquista')
-    .setVersion('1.0').addBearerAuth().addTag('auth').addTag('health').addTag('goals').addTag('admin').build();
+    .setVersion('1.0').addBearerAuth().addTag('auth').addTag('health').addTag('goals').addTag('admin').addTag('news').build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));
 
   await app.listen(config.get<number>('PORT', 3000));

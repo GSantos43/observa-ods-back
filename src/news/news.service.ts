@@ -10,7 +10,7 @@ export class NewsService {
   findPublished(limit = 10, category?: string) {
     const take = Math.min(Math.max(limit, 1), 50);
     return this.prisma.news.findMany({
-      where: { active: true, ...(category ? { category: { equals: category, mode: 'insensitive' as const } } : {}) },
+      where: { active: true, ...(category ? { category: { contains: category, mode: 'insensitive' as const } } : {}) },
       orderBy: [{ publishedAt: 'desc' }, { importedAt: 'desc' }],
       take,
     });
